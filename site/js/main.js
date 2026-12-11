@@ -2,13 +2,13 @@ import { NEGOCIO, CABANAS, TEMPORADAS, ACTIVIDADES, FOTOS } from './datos.js';
 import { hoyBA, sumarDias, formatoCorto, diferenciaDias, aDias } from './fecha.js';
 import { cotizar, ocupadasDemo, siguienteLibre, tiraOcupacion, temporada, cabanaPorId, resumenConsulta, pesos } from './tarifas.js';
 import { iniciarParallax } from './parallax.js';
+import { urlFoto } from './fotos.js';
 
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const hoy = hoyBA();
 const anioActual = Number(hoy.slice(0, 4));
 const ocupadas = ocupadasDemo(hoy);
 
-const urlFoto = (id, w, h) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&q=75&fm=jpg`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /* ---------- Datos del negocio ---------- */
