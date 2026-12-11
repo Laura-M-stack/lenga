@@ -1,4 +1,4 @@
-import { progresoPista, escalaCapa, subidaCapa, factorPantalla, desplazamiento, visible, derivaX, posicionAve, corrimientoPuntero, coberturaX, tramo, tamanoRaster, puntoEnCaja } from './parallax-calc.js';
+import { progresoPista, escalaCapa, subidaCapa, factorPantalla, densidadMaxima, ordenPendientes, desplazamiento, visible, derivaX, posicionAve, corrimientoPuntero, coberturaX, tramo, tamanoRaster, puntoEnCaja } from './parallax-calc.js';
 import { paleta, astros, opacidadEstrellas, fase, PUNTOS_CLAVE } from './cielo.js';
 import { capasEscena, ALTO, ANCHO } from './paisaje.js';
 import { svgCapa, rasterizar } from './escena-raster.js';
@@ -14,6 +14,23 @@ const CAPAS = {
 const PUNTERO = { lejos: 5, medio: 11, bosque: 24, frente: 46 };
 const AVES = 4;
 const P_ESTATICO = 0.35; // pleno día: el cuadro que se ve si no hay movimiento
+
+/** Espera un momento libre del navegador (requestIdleCallback; en Safari, un setTimeout corto). */
+const enReposo = () =>
+  new Promise((listo) => {
+    if ('requestIdleCallback' in window) requestIdleCallback(() => listo(), { timeout: 1500 });
+    else setTimeout(listo, 60);
+  });
+
+/** Se resuelve con la primera señal de que la persona va a recorrer la página (scroll, toque, tecla). */
+const primeraInteraccion = new Promise((listo) => {
+  const eventos = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const fin = () => {
+    eventos.forEach((e) => window.removeEventListener(e, fin, { capture: true }));
+    listo();
+  };
+  eventos.forEach((e) => window.addEventListener(e, fin, { passive: true, capture: true }));
+});
 
 function construirCapas(contenedor) {
   const capas = capasEscena();
@@ -98,8 +115,9 @@ export function iniciarParallax() {
   }
   const sol = document.querySelector('[data-sol]');
   const luna = document.querySelector('[data-luna]');
-  // con JS, los astros se ubican con translate (no mueve el layout); left/top quedan solo para cuando no hay JS
-  for (const el of [sol, luna]) if (el) Object.assign(el.style, { left: '0', top: '0' });
+  // Los astros se mueven solo con translate, a partir del lugar que les da el CSS (left/top).
+  // Antes se les ponía left/top en 0 al cargar, y ese salto contaba como cambio de diseño (CLS).
+  const baseAstro = new Map();
   const estrellas = document.querySelector('[data-estrellas]');
 
   const fotos = [...document.querySelectorAll('[data-parallax]')].map((el) => ({
@@ -116,37 +134,65 @@ export function iniciarParallax() {
       alto: escena ? escena.clientHeight : window.innerHeight,
       header: parseFloat(getComputedStyle(raiz).getPropertyValue('--alto-header')) || 64,
     };
+    for (const el of [sol, luna]) {
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      baseAstro.set(el, { x: parseFloat(cs.left) || 0, y: parseFloat(cs.top) || 0 });
+    }
   }
 
-  /** Dibuja las imágenes de las capas: primero las del momento que se está viendo, después el resto, de a una. */
+  /** Dibuja la imagen de una capa en un momento del día. Devuelve false si hay que cortar (cambió el tamaño). */
+  async function dibujarImagen(capa, kf, gen) {
+    const el = capasEl[capa.id];
+    const img = imgsDe[capa.id]?.[kf];
+    if (!el || !img) return true;
+    const k = factorPantalla(window.innerWidth);
+    const zoom = 1 + ((CAPAS[capa.id]?.zoom ?? 1) - 1) * k;
+    const { w, h } = tamanoRaster(el.offsetWidth, el.offsetHeight, window.devicePixelRatio, zoom, 3000, densidadMaxima(window.innerWidth));
+    if (!w || !h) return true;
+    const url = await rasterizar(svgCapa(capa, PUNTOS_CLAVE[kf], w, h), w, h);
+    if (gen !== generacion) {
+      if (url) URL.revokeObjectURL(url);
+      return false;
+    }
+    if (!url) return true;
+    const vieja = img.dataset.url;
+    img.src = url;
+    img.dataset.url = url;
+    await img.decode().catch(() => {});
+    img.dataset.listo = '1';
+    if (vieja) URL.revokeObjectURL(vieja);
+    pedir();
+    return true;
+  }
+
+  /**
+   * Dibuja las imágenes de las capas. Primero, enseguida, el momento que se está viendo (y el siguiente si ya se está fundiendo).
+   * Los demás momentos no hacen falta hasta que la persona scrollea: se dibujan recién después de la
+   * primera interacción y de a uno, cuando el navegador está libre, empezando por los más cercanos.
+   */
   async function dibujarCapas(pInicial) {
     const gen = ++generacion;
-    const { i } = tramo(pInicial, PUNTOS_CLAVE);
-    const orden = [...new Set([i, i + 1, ...PUNTOS_CLAVE.keys()])].filter((k) => k < PUNTOS_CLAVE.length);
-    const k = factorPantalla(window.innerWidth);
-    for (const kf of orden) {
+    const { i, t } = tramo(pInicial, PUNTOS_CLAVE);
+    // al cargar arriba de todo (t = 0) solo se ve el momento i; el siguiente se dibuja apenas la persona scrollea
+    const visibles = (t > 0.001 ? [i, i + 1] : [i]).filter((k) => k < PUNTOS_CLAVE.length);
+    for (const kf of visibles) {
       for (const capa of capasDatos) {
-        if (gen !== generacion) return;
-        const el = capasEl[capa.id];
-        const img = imgsDe[capa.id]?.[kf];
-        if (!el || !img) continue;
-        const zoom = 1 + ((CAPAS[capa.id]?.zoom ?? 1) - 1) * k;
-        const { w, h } = tamanoRaster(el.offsetWidth, el.offsetHeight, window.devicePixelRatio, zoom);
-        if (!w || !h) continue;
-        const url = await rasterizar(svgCapa(capa, PUNTOS_CLAVE[kf], w, h), w, h);
-        if (gen !== generacion) {
-          if (url) URL.revokeObjectURL(url);
-          return;
-        }
-        if (!url) continue;
-        const vieja = img.dataset.url;
-        img.src = url;
-        img.dataset.url = url;
-        await img.decode().catch(() => {});
-        img.dataset.listo = '1';
-        if (vieja) URL.revokeObjectURL(vieja);
-        pedir();
-        await new Promise((r) => setTimeout(r, 0)); // deja respirar al scroll entre imagen e imagen
+        if (gen !== generacion || !(await dibujarImagen(capa, kf, gen))) return;
+        await new Promise((r) => setTimeout(r, 0)); // deja respirar a la página entre imagen e imagen
+      }
+    }
+    if (reducir.matches) return; // sin movimiento la escena queda fija: no hacen falta los otros momentos
+    await primeraInteraccion;
+    const hechos = new Set(visibles);
+    while (gen === generacion) {
+      const p = pista ? progresoPista(pista.getBoundingClientRect(), medidas.alto, medidas.header) : pInicial;
+      const [kf] = ordenPendientes(PUNTOS_CLAVE, p, hechos);
+      if (kf === undefined) return;
+      hechos.add(kf);
+      for (const capa of capasDatos) {
+        await enReposo();
+        if (gen !== generacion || !(await dibujarImagen(capa, kf, gen))) return;
       }
     }
   }
@@ -172,7 +218,8 @@ export function iniciarParallax() {
     const a = astros(p);
     for (const [el, d] of [[sol, a.sol], [luna, a.luna]]) {
       if (!el) continue;
-      el.style.translate = `calc(${((d.x / 100) * medidas.ancho).toFixed(1)}px - 50%) calc(${((d.y / 100) * medidas.alto).toFixed(1)}px - 50%)`;
+      const base = baseAstro.get(el) ?? { x: 0, y: 0 };
+      el.style.translate = `calc(${((d.x / 100) * medidas.ancho - base.x).toFixed(1)}px - 50%) calc(${((d.y / 100) * medidas.alto - base.y).toFixed(1)}px - 50%)`;
       el.style.opacity = d.op.toFixed(3);
     }
 

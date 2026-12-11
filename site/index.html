@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Activa el modo parallax antes de pintar: si se activara recién con main.js, el hero cambiaría de alto ya visible y eso cuenta como salto de diseño (CLS). -->
+  <script>if ('noModule' in HTMLScriptElement.prototype && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('parallax-on');</script>
   <title>Lenga · Cabañas de montaña en la Patagonia (demo)</title>
   <meta name="description" content="Demo de sitio para unas cabañas de montaña: una escena con parallax que va del alba a la noche, cotizador de estadías y disponibilidad en vivo." />
   <meta name="theme-color" content="#0f1f1a" />
