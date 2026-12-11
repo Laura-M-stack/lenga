@@ -137,3 +137,21 @@ test('puntoEnCaja: ubica un punto del dibujo en una caja que lo recorta (slice a
   const c = puntoEnCaja(2400, 400, 2400, 700, 2400, 0);
   assert.deepEqual(c, { x: 2400, y: -300 });
 });
+
+test('densidadMaxima: menos densidad en pantallas chicas', async () => {
+  const { densidadMaxima, tamanoRaster } = await import('../site/js/parallax-calc.js');
+  assert.equal(densidadMaxima(360), 1.5);
+  assert.equal(densidadMaxima(719), 1.5);
+  assert.equal(densidadMaxima(720), 2);
+  // celular con dpr 3: la imagen se dibuja a densidad 1,5 en vez de 2
+  assert.deepEqual(tamanoRaster(390, 300, 3, 1, 3000, densidadMaxima(390)), { w: 585, h: 450 });
+});
+
+test('ordenPendientes: primero los momentos más cercanos, sin repetir los ya dibujados', async () => {
+  const { ordenPendientes } = await import('../site/js/parallax-calc.js');
+  const puntos = [0, 0.35, 0.7, 1];
+  assert.deepEqual(ordenPendientes(puntos, 0, new Set([0, 1])), [2, 3]);
+  assert.deepEqual(ordenPendientes(puntos, 0.9, new Set([0, 1])), [3, 2]);
+  assert.deepEqual(ordenPendientes(puntos, 0.5, new Set()), [1, 2, 0, 3]);
+  assert.deepEqual(ordenPendientes(puntos, 0.5, new Set([0, 1, 2, 3])), []);
+});

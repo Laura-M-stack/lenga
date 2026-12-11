@@ -25,6 +25,25 @@ export function factorPantalla(ancho) {
   return ancho < 720 ? 0.6 : 1;
 }
 
+/**
+ * Densidad máxima (píxeles de imagen por px de pantalla) con la que se dibujan las capas.
+ * En celular se baja a 1,5: cada imagen pesa casi la mitad y se dibuja en la mitad de tiempo,
+ * y a ese tamaño de pantalla la diferencia de nitidez no se nota en siluetas de árboles y cerros.
+ */
+export function densidadMaxima(ancho) {
+  return ancho < 720 ? 1.5 : 2;
+}
+
+/**
+ * Orden en que conviene dibujar los momentos del día que todavía faltan:
+ * primero los más cercanos a donde está la persona (p), así el próximo fundido ya está listo.
+ */
+export function ordenPendientes(puntos, p, hechos) {
+  return [...puntos.keys()]
+    .filter((k) => !hechos.has(k))
+    .sort((a, b) => Math.abs(puntos[a] - p) - Math.abs(puntos[b] - p) || a - b);
+}
+
 /** Desplazamiento vertical (px) de una capa según qué tan lejos está su contenedor del centro de la pantalla, limitado a ±max. */
 export function desplazamiento({ top, height }, viewportAlto, speed, max = Infinity) {
   if (![top, height, viewportAlto, speed].every(Number.isFinite)) return 0;
@@ -85,9 +104,9 @@ export function tramo(p, puntos) {
  * Tamaño en píxeles de la imagen de una capa. Se dibuja con más resolución que la caja para que siga nítida
  * cuando la capa crece con el zoom, pero con un tope para no gastar memoria de más (sobre todo en celulares).
  */
-export function tamanoRaster(cajaAncho, cajaAlto, dpr, zoomMax = 1, tope = 3000) {
+export function tamanoRaster(cajaAncho, cajaAlto, dpr, zoomMax = 1, tope = 3000, densidadMax = 2) {
   if (!(cajaAncho > 0) || !(cajaAlto > 0)) return { w: 0, h: 0 };
-  const densidad = Math.min(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, 2);
+  const densidad = Math.min(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, densidadMax);
   let escala = densidad * Math.max(1, Math.min(zoomMax, 1.8));
   if (cajaAncho * escala > tope) escala = tope / cajaAncho;
   return { w: Math.max(1, Math.round(cajaAncho * escala)), h: Math.max(1, Math.round(cajaAlto * escala)) };
