@@ -51,7 +51,13 @@ La lógica (fechas, tarifas, cielo, paisaje y cálculo del parallax) está separ
 
 ## Fotos
 
-Las fotos de las cabañas y del fogón se cargan desde Unsplash. Si no cargan, se muestra un fondo de respaldo. Créditos en el pie de la página.
+Las fotos de las cabañas y del fogón son de Unsplash y se sirven desde `site/img/`, sin depender de un CDN externo. Para bajarlas (o volver a bajarlas si cambia una foto en `datos.js`):
+
+```
+node scripts/descargar-fotos.mjs
+```
+
+Si alguna no carga, se muestra un fondo de respaldo. Créditos en el pie de la página.
 
 ## Rendimiento
 
