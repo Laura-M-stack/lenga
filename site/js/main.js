@@ -233,7 +233,7 @@ function iniciarFormulario() {
       const d = leerFormulario();
       copiar(resumenConsulta(ultimaCotizacion, d, anioActual)).then((ok) => {
         const aviso = $('[data-aviso]');
-        if (aviso) aviso.textContent = ok ? 'Consulta copiada. Pegala en un mensaje.' : 'No pude copiar: seleccioná el resumen y copialo a mano.';
+        if (aviso) aviso.textContent = ok ? 'Consulta copiada. Pegala en un mensaje.' : 'No pudimos copiar: seleccioná el resumen y copialo a mano.';
       });
     }
   });
